@@ -3,6 +3,8 @@ name = "bugfinder"
 version = "0.1.0"
 description = "Finds the files and functions that need fixing for a GitHub bug report."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.14.4",

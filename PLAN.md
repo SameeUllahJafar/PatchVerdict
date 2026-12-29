@@ -237,7 +237,7 @@ PatchVerdict/
 └── data/               downloads and indexes (not in git)
 ```
 
-The basic package folders exist. Docker files, `LICENSE`, `data/` and the later documents are added when they are needed.
+The basic package folders exist. Docker files, `data/` and the later documents are added when they are needed.
 
 ### Documents
 
@@ -332,5 +332,4 @@ Checked on 28 December 2026. Free limits change often, so check again before use
 
 1. Final name, and whether to rename the repo.
 2. Free disk space and RAM on the development PC.
-3. License. MIT is suggested.
-4. Which free host to use (decided in stage 3).
+3. Which free host to use (decided in stage 3).

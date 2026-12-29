@@ -37,3 +37,7 @@ GitHub Actions runs the same checks on every pull request.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Folders and how the parts connect |
 | [docs/DATA.md](docs/DATA.md) | Datasets and leakage rules |
 | [docs/RESULTS.md](docs/RESULTS.md) | Measured numbers |
+
+## License
+
+[MIT](LICENSE)
