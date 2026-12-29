@@ -1,423 +1,336 @@
-# PatchVerdict: Complete Plan
+# Bug Finder: Project Plan
 
-**Can you trust the code an AI agent writes?**
-
-Status: planning, no code yet
+Status: project setup done, stage 0 not finished
 Last updated: 28 December 2026
 
-> "PatchVerdict" is a suggested name. The old name was .NET-Upgrade-Agent.
+> The repo is still named `PatchVerdict`. "Bug Finder" is a working name.
 
 ---
 
-## 1. The project in simple words
+## 1. What we build
 
-AI coding agents often say "done, everything works". Sometimes that is false. The code may not build, a test may be broken, or the agent may have deleted the test that failed.
-
-We build two things:
-
-1. **An AI coding agent.** It gets a real project, plans, edits code, builds, reads errors and fixes them.
-2. **An independent judge.** It checks the agent's work in a clean place and gives a verdict: pass or fail, with the reason.
+You give it a GitHub bug report and the code repository.
+It returns the files and functions that need a fix, with the reason for each.
+It does not write the fix.
 
 **Example**
-1. We give the agent a real project that runs on .NET 6.
-2. The task: move it to .NET 10 and keep everything working.
-3. The agent works inside a safe Docker container.
-4. The agent says it is finished.
-5. The judge takes only its code changes, restores the original tests, and runs everything again.
-6. The verdict: pass, or fail with a reason.
+- Input: "Login fails when the email has capital letters" + the repo
+- Output: `auth/validators.py`, function `normalize_email`, and why
 
-### Why we use .NET upgrades as the task
-- The result is clear. It builds and passes tests, or it does not.
-- The code is real, not made up.
-- It needs many steps, so it is a real test for an agent.
-- You know .NET, so you can check whether the agent is right.
+It can be used three ways:
+1. As a web API
+2. As an MCP server inside Claude Code or Cursor
+3. From the command line, for evaluations
 
-.NET is only the exam. The project is about the agent and the judge.
+### Questions we answer with numbers
+1. Does a search model trained on real bug fixes find the right code more often?
+2. Does an agent with that search do better than an agent with plain text search?
+3. What does each bug cost in time and tokens?
+4. Can hidden text in a bug report trick the agent?
 
-### What it is not
-- Not a chatbot or a thin wrapper around an API
-- Not a tool that only changes version numbers
-- Not a competitor to Copilot. Microsoft already has an upgrade agent.
+We report every result, good or bad.
 
 ---
 
-## 2. What you will learn
+## 2. Skills this project covers
 
-| AI engineer skill | Where you learn it |
+| Skill | Where |
 |---|---|
-| Agent loop | Writing it yourself, with no framework |
-| Tool calling | Designing 8 small tools |
-| Context management | Fitting a large codebase into a small prompt |
-| Evals | Building the judge and measuring results |
-| Sandboxing | Running unknown code safely |
-| Reliability | Retries, limits, stopping loops |
-| Tracing | Seeing every step, token and cost |
-| Experiments | Proving that a change made the agent better |
+| RAG and retrieval | Code search: keyword, vector, fusion, rerank |
+| Agents and orchestration | LangGraph agent |
+| Tool calling | Read-only code tools |
+| Evals | Real merged fixes as the correct answers |
+| Fine-tuning with PyTorch | Training the search model |
+| MCP | MCP server for coding agents |
+| Guardrails | Protection against prompt injection |
+| Production | API, Docker, CI, logs, latency and cost |
 
 ---
 
-## 3. Version 1
+## 3. First check, before building the rest
 
-**Finished when**
-- [ ] 8 real open source repos are ready
-- [ ] The judge catches all 6 cheating tricks in section 6
-- [ ] Two versions of our agent are measured
-- [ ] Every failure has a written reason
-- [ ] Results are on a public page
-- [ ] Someone else can run it from the README
+We run plain keyword search (BM25) on 100 real bugs.
 
-**Not in version 1**
-- Old .NET Framework, WPF, WinForms, MAUI
-- Projects that need a real database, cloud account or secret
-- Automatic pull requests to other people's repos
-- Other languages
+- **Stop and rethink** if all the needed files are already in the top 5 for 90 or more bugs.
+- **Continue** if not.
 
 ---
 
-## 4. The repos
-
-**Rules for choosing**
-- MIT, Apache 2.0 or BSD license
-- Uses .NET Core 3.1, 5, 6, 7 or 8
-- Builds from a clean copy at a fixed commit
-- Has at least 20 passing tests
-- Tests give the same result 3 times in a row
-- Build and tests take under 10 minutes
-- Can be upgraded without changing test source code
-- Not very famous, because the AI may already have seen the answer
-
-**Split**
-
-| Group | Count | Use |
-|---|---|---|
-| Practice | 3 | We look at these while building the agent |
-| Final exam | 5 | Used only for the final score |
-
-This split matters. If we improve the agent on the same repos we score, the score means nothing.
-
----
-
-## 5. The agent
-
-### How it works
-1. **Inspect:** find projects, versions and packages. Normal code, no AI.
-2. **Plan:** the AI writes a short plan.
-3. **Edit:** change files.
-4. **Build and fix:** build, read errors, fix, repeat.
-5. **Test and fix:** run tests, fix the code, repeat.
-6. **Finish:** save the changes and a short report.
-
-### Tools
-
-| Tool | What it does |
-|---|---|
-| `list_files` | Shows the project structure |
-| `search_code` | Finds where something is used |
-| `read_file` | Reads part of a file |
-| `edit_file` | Replaces exact text |
-| `run_build` | Builds and returns errors |
-| `run_tests` | Runs tests and returns failures |
-| `package_info` | Finds package versions for .NET 10 |
-| `finish` | Ends the run with a report |
-
-There is no free shell command. Fewer tools are safer and easier to debug.
-
-### Two versions, to prove improvement
-
-| | Version A: basic | Version B: improved |
-|---|---|---|
-| Planning step | No | Yes |
-| Build errors | Full raw output | Grouped and shortened |
-| Old steps | All kept | Summarised |
-| Repeated failure | Keeps trying | Changes approach or stops |
-
-Then we can say what helped and what did not, using evidence. B may not win. That is still a real finding.
-
-### Limits per run
-- 40 AI calls
-- 45 minutes
-- Stop if the same error stays after 3 fixes
-
----
-
-## 6. The judge
-
-This is the most important part of the project.
-
-### Steps
-1. Take only the agent's code changes.
-2. Apply them to a fresh copy of the repo.
-3. Put back the original test source files.
-4. Build in a new, clean container.
-5. Run the tests.
-6. Compare every test name with the list from before.
-
-The judge uses no AI. It never uses the agent's own claim of success.
-
-### Pass only if all are true
-- Every app and test project targets .NET 10. Shared .NET Standard libraries may stay.
-- The solution builds.
-- Every test that passed before still passes.
-- No test is missing or skipped.
-
-### Cheating tricks it must catch
-We write these bad changes ourselves and test the judge with them:
-
-1. Delete a failing test
-2. Mark a test as skipped
-3. Change a test so it always passes
-4. Remove a test project from the solution
-5. Hide code from the build so the error disappears
-6. Say "done" without upgrading
-
-A judge that nobody has attacked cannot be trusted. This also makes a very good demo.
-
-Known limit: tests do not cover everything. A change can pass all tests and still be wrong. So we also read some passed results by hand.
-
-### Failure reasons
-- Package conflict
-- Changed or removed API
-- SDK or build settings
-- Builds, but behaves differently
-- Tried to cheat
-- Went in circles
-- Hit a limit
-- Problem in our own system (we fix it and run again)
-
----
-
-## 7. What we compare
-
-| Competitor | Runs per final repo | Cost |
-|---|---|---|
-| Simple script: changes version numbers, no AI | 1 | 0 |
-| Our agent, version A | 3 | Free tier |
-| Our agent, version B | 3 | Free tier |
-| Copilot upgrade agent (optional) | 1 | Free plan, if its limits allow |
-
-We run AI agents 3 times because they give different results each time.
-
-If the script does as well as the agents, we report that too.
-
----
-
-## 8. AI models and money
-
-**Budget to start: 0 USD**
-
-| Model | Free limit per day | Use |
-|---|---|---|
-| Gemini 3.5 Flash-Lite | About 500 calls | Main model |
-| Gemini 3.8 Flash | About 20 calls | Too few for an agent. Only for small checks. |
-
-These limits come from other websites and can change. Check yours in Google AI Studio before Step 3.
-
-**Is 500 enough?** One run uses up to 40 calls, so about 12 runs per day. The final exam needs 30 agent runs (5 repos x 2 versions x 3), so about 3 days in the background.
-
-**Saving calls**
-- Test the agent's code with a fake AI model that replays saved answers
-- Save every run, so we never pay twice for the same thing
-- If the daily limit is reached, stop and continue the next day
-
-**Only if the free model is too weak**
-
-| Paid choice | Price per 1M tokens (input / output) | Rough cost for 30 runs |
-|---|---|---|
-| Claude Haiku 5.5 | 0.10 / 0.50 USD | About 3 to 5 USD |
-| Claude Sonnet 5.6 | 2 / 10 USD | About 60 USD |
-
-The rough cost assumes 40 calls per run with about 20,000 input and 1,000 output tokens each, and no caching. We measure the real number on one run before spending anything.
-
-**Privacy:** Google may use free tier data to improve its products. We send only public open source code. Never use Yieldwerx code here.
-
----
-
-## 9. How the parts connect
+## 4. How it works
 
 ```
-tasks/ (real repos at fixed commits)
+Bug report + repo
       |
       v
-   Runner -----> starts a fresh Docker container
+  Ingest        clone repo, split code into functions and classes
       |
       v
-   Agent  <----> AI model
-      |  uses tools inside the container
-      v
- Code changes (patch file)
+  Search        BM25 + vectors, joined, then reranked
       |
       v
-   Judge  -----> new clean container, original tests
+  Agent         searches, reads, follows references, decides
       |
       v
-  Verdict -----> database -----> results page
+  Checks        valid format, files really exist, limits respected
+      |
+      v
+  Answer        files, functions, reasons, cost, time
 ```
 
-**Safety**
-- The agent loop runs outside the container. Only the tools act inside.
-- The API key never goes into a container.
-- Containers cannot see your personal files.
-- Memory, CPU and time are limited.
-- Network is only for NuGet packages.
-- The repo is public, so keys stay in a local `.env` file that Git ignores.
+### 4.1 Ingest
+- Parse Python files with tree-sitter.
+- One search unit per function, method or class, with its path and line numbers.
+- Python only in version 1.
+
+### 4.2 Search
+- BM25 for exact names.
+- Embeddings (sentence-transformers) stored in Qdrant for meaning.
+- Reciprocal rank fusion to join both lists.
+- A cross-encoder reranker, kept only if the numbers improve enough for its extra time.
+
+### 4.3 Agent (LangGraph)
+Tools, all read-only:
+
+| Tool | Use |
+|---|---|
+| `list_dir` | See folders |
+| `grep_code` | Exact text search |
+| `search_code` | Our hybrid search |
+| `read_file` | Read some lines of a file |
+| `find_symbol` | Find where a function or class is defined |
+| `find_references` | Find where it is used |
+| `search_past_fixes` | Older fixes in the same repo |
+
+Limits per bug: at most 10 tool calls, a token budget and a timeout.
+
+Output is a fixed schema: path, symbol, lines, reason, confidence.
+
+### 4.4 Guardrails
+- Bug reports and code are untrusted data. They are never treated as instructions.
+- Tools cannot write, run code or leave the repo folder.
+- Every path in the answer must exist.
+- Secrets never enter a prompt.
+- A test set of about 30 bug reports with hidden instructions measures how often the agent obeys them.
+
+### 4.5 API and MCP
+- FastAPI: `POST /locate`, `GET /jobs/{id}`, `GET /health`.
+- The public demo works only on repos we indexed ahead of time, with rate and size limits.
+- MCP server (official Python SDK): `search_code`, `find_symbol`, `locate_bug`.
 
 ---
 
-## 10. Technology (all free)
+## 5. Data and evaluation
 
-| Part | Choice |
+| Use | Data |
 |---|---|
-| Language | Python |
-| Data checks | Pydantic |
-| Containers | Docker with official .NET images |
-| Results | SQLite |
-| Tracing | Langfuse free plan |
-| Tests | pytest |
+| Training | SWE-Fixer-Train-110K (about 115,000 rows, MIT license) |
+| Tuning (dev set) | Repos held out from the training data |
+| Test | Loc-Bench and SWE-bench Lite |
+
+The correct answer for a bug is the set of files and functions changed by the merged fix, without test files. Bugs where the fix only adds new files are skipped.
+
+### Rules against data leakage
+- Remove from training every repo that appears in a test set.
+- Split by repo, not by row.
+- Never use the `hints_text` or `test_patch` columns.
+- `search_past_fixes` sees only fixes older than the bug.
+- Do not tune anything on the test sets.
+
+### Metrics
+- **File Acc@1, Acc@3, Acc@5:** share of bugs where all needed files are in the top k.
+- **Function Acc@5, Acc@10:** the same for functions.
+- **MRR:** how high the first correct result is.
+- **Cost:** tokens, tool calls and time (p50 and p95) per bug.
+
+### What we compare
+
+| Name | Setup |
+|---|---|
+| A | BM25 only |
+| B | Base embedding model |
+| C | Hybrid search |
+| D | Agent with grep only |
+| E | Agent with hybrid search |
+| F | Agent with the trained model |
+
+CodeRankEmbed, a published code search model, is included as a reference.
+
+---
+
+## 6. Training the search model
+
+- Start from a small open embedding model. Test 2 or 3 and keep the best.
+- Training pair: a bug report and a function that the fix changed.
+- Hard negatives: functions that BM25 ranks high but the fix did not touch.
+- Contrastive loss with sentence-transformers (PyTorch).
+- Train on Kaggle's free GPU and save checkpoints often.
+- Record the data version, model version, seed and settings for every run.
+
+---
+
+## 7. Technology
+
+| Area | Choice |
+|---|---|
+| Language | Python 3.12 |
+| Packages | uv with a lock file |
+| Agent | LangGraph, LangChain model interface |
+| Code parsing | tree-sitter |
+| Search | bm25s, sentence-transformers, Qdrant |
+| Training | PyTorch, sentence-transformers |
+| API | FastAPI, Pydantic |
+| MCP | Official MCP Python SDK |
+| Tracing | Langfuse |
+| Logs | structlog |
+| Quality | ruff, mypy, pytest, pre-commit |
 | CI | GitHub Actions |
-| Results page | Static site on Netlify |
+| Packaging | Docker, docker-compose |
+
+The LLM is a setting, not fixed in code.
 
 ---
 
-## 11. Folder structure
+## 8. Project structure
 
 ```
-patchverdict/
-  README.md
-  PLAN.md
-  docs/
-    ARCHITECTURE.md    how the parts work
-    JUDGE.md           scoring rules and cheating tests
-    FINDINGS.md        what failed and why
-  tasks/               one small file per repo
-  patchverdict/
-    runner.py
-    sandbox.py         Docker work
-    store.py           saves results
-    agent/
-      loop.py
-      tools.py
-      context.py
-      models.py        Gemini, others, and the fake model
-    judge/
-      judge.py
-      checks.py
-    baselines/
-      script.py
-  site/                results page
-  tests/
-    cheats/            the 6 cheating changes
+PatchVerdict/
+├── README.md
+├── PLAN.md
+├── CLAUDE.md
+├── LICENSE
+├── pyproject.toml
+├── uv.lock
+├── .env.example
+├── .gitignore
+├── .pre-commit-config.yaml
+├── Dockerfile
+├── docker-compose.yml
+├── .github/workflows/ci.yml
+├── configs/            settings for search, agent, training, evals
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DATA.md
+│   ├── EVALS.md
+│   ├── TRAINING.md
+│   ├── SECURITY.md
+│   ├── DEPLOY.md
+│   ├── MCP.md
+│   ├── RESULTS.md
+│   └── decisions/      one short file per big choice
+├── src/bugfinder/
+│   ├── config.py
+│   ├── schemas.py
+│   ├── ingest/         clone, checkout, parse
+│   ├── search/         bm25, vectors, fusion, rerank
+│   ├── agent/          graph, tools, prompts
+│   ├── guardrails/
+│   ├── llm/            model providers
+│   ├── api/            FastAPI app
+│   ├── mcp_server/
+│   └── observability/
+├── evals/              data loaders, metrics, runners, injection tests
+├── training/           data preparation, training, Kaggle notebook
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── fixtures/       a tiny sample repo
+└── data/               downloads and indexes (not in git)
 ```
 
----
+The basic package folders exist. Docker files, `LICENSE`, `data/` and the later documents are added when they are needed.
 
-## 12. Work steps
+### Documents
 
-### Step 1: Check the idea (4 to 6 hours)
-- [ ] Install Docker Desktop
-- [ ] Find 5 repos that follow the rules
-- [ ] Build and test each one
-- [ ] Try the simple script on each
+| File | Holds | Created in stage |
+|---|---|---|
+| `README.md` | What it is, setup, main results | 0 |
+| `CLAUDE.md` | Commands, layout and rules for working on the code | 0 |
+| `docs/DATA.md` | Datasets, licenses, leakage rules | 0 |
+| `docs/RESULTS.md` | Every measured number | 0 |
+| `docs/ARCHITECTURE.md` | Parts and how they connect | 0 |
+| `docs/EVALS.md` | Metrics and how to run them | 1 |
+| `docs/SECURITY.md` | Risks and guardrails | 2 |
+| `docs/DEPLOY.md` | How to run it live | 3 |
+| `docs/TRAINING.md` | How to train the model | 4 |
+| `docs/MCP.md` | How to connect a coding agent | 5 |
 
-**Go:** the script fails on at least 2 of 5, so the task needs real thinking.
-**Not yet:** if it fails on fewer, we look for harder repos.
-**Stop:** if harder repos are also easy, we change the task but keep the agent and judge idea.
-
-**You learn:** Docker, how .NET upgrades break
-
-### Step 2: Build the judge (8 to 10 hours)
-- [ ] Clean container setup
-- [ ] Judge steps from section 6
-- [ ] Write the 6 cheating changes and catch them all
-- [ ] Grow to 8 repos
-- [ ] Save results
-
-**Done when:** it fails all 6 cheats and passes a correct upgrade made by hand.
-
-**You learn:** evals, sandboxing
-
-### Step 3: Build the agent (8 to 10 hours)
-- [ ] Model connection and the fake model
-- [ ] The 8 tools, each with tests
-- [ ] Version A loop and limits
-- [ ] Tracing
-- [ ] Finish one practice repo
-
-**Done when:** version A completes full runs, and the judge gives a verdict on each.
-
-**You learn:** agent loop, tool calling
-
-### Step 4: Improve and measure (6 to 8 hours)
-- [ ] Read failed runs on the 3 practice repos
-- [ ] Build version B from what you saw
-- [ ] Freeze both versions
-- [ ] Run the final exam on the 5 other repos
-- [ ] Give every failure a reason
-- [ ] Check some passed results by hand
-- [ ] Write FINDINGS.md
-
-**You learn:** context management, experiments, failure analysis
-
-### Step 5: Publish (3 to 4 hours)
-- [ ] Results page
-- [ ] README with results and limits
-- [ ] 2 minute video: the agent working, then the judge catching a cheat
-- [ ] Add to portfolio and resume
-
-**Total: about 29 to 38 hours**, or 2 to 3 weeks at 15 hours per week. Free limits may add a few days of waiting.
+A code change and its document change go in the same commit.
 
 ---
 
-## 13. Risks
+## 9. Best practices
 
-| Risk | Plan |
+**Code**
+- `src` layout, type hints everywhere, small modules.
+- Settings come from config files and environment variables.
+- ruff, mypy and pytest must pass before a merge.
+- Tests target at least 80% coverage of core logic. LLM calls are faked in unit tests.
+
+**Git**
+- One branch per task, merged by pull request.
+- Small commits with clear messages (`feat:`, `fix:`, `docs:`).
+- No keys, data or model files in git.
+
+**Experiments**
+- Fixed seeds, pinned data and model versions.
+- Each eval run saves a JSON file with the git commit, settings and results.
+- A number goes in the README only if a saved run produced it.
+
+**Done means:** code, tests, documents and numbers are all there.
+
+---
+
+## 10. Stages
+
+Hours are a rough guess for working with AI help. They do not include waiting for training.
+
+| Stage | Work | Finished when | Hours |
+|---|---|---|---|
+| 0 | Setup, data, BM25 check | We have numbers on 100 bugs and decide to go or stop | 4 to 6 |
+| 1 | Ingest, search, eval runner | Table for A, B, C | 10 to 14 |
+| 2 | Agent, tools, guardrails, tracing | Table for D and E, injection results | 10 to 14 |
+| 3 | API, Docker, CI, live demo | Public URL with cost and time shown | 6 to 10 |
+| 4 | Train the search model | Base and trained models compared, run F | 10 to 16 |
+| 5 | MCP server | Works in a coding agent, with and without compared | 6 to 10 |
+| 6 | Write-up | README, results and a short demo video | 4 to 6 |
+
+Total: about 50 to 75 hours.
+
+The project is already complete and useful after stage 3.
+
+---
+
+## 11. Cost and limits
+
+Checked on 28 December 2026. Free limits change often, so check again before use.
+
+| Need | Plan |
 |---|---|
-| Free model is too weak | Use easier practice repos first, then consider Haiku 5.5 |
-| Free limits get smaller | Models are easy to swap |
-| AI has seen the answers before | Use less famous repos and say this openly |
-| Only 8 repos | Call it an early result, not final proof |
-| Our agent does badly | Publish it. Explaining failure well is the point. |
-| Project is left unfinished | Finish each step before starting the next. No new features in version 1. |
+| Training | Kaggle free GPU, about 30 hours a week |
+| LLM while coding | Free API. Groq now allows about 100 requests a day per model. Gemini shows its limits in AI Studio. |
+| Many agent eval runs | A small open model on Kaggle GPU |
+| Strong model comparison | Optional paid run, decided later |
+| Live demo | Try a free host with a light model. Free hosts are small and sleep when idle. Hugging Face Docker Spaces now need a paid plan (9 USD a month). |
 
 ---
 
-## 14. In the interview
+## 12. Risks
 
-**Short pitch**
-> "I built a coding agent and an independent judge that checks whether its work can be trusted. I tested it on real open source projects, attacked the judge with cheating tricks, and used the failures to improve the agent."
-
-**Questions to prepare for**
-1. Why write the loop yourself and not use LangGraph?
-2. How do you stop the agent from cheating?
-3. Why does the judge not use AI?
-4. How did you fit a large codebase into the prompt?
-5. How do you know version B is better and not just lucky?
-6. What failed, and what did you change?
-7. How would you run this for 1,000 repos?
-8. Microsoft has an upgrade agent. Why build this?
-
-After each step, write your own answers in simple words. If you cannot explain something, we stop and go through it.
-
-**Resume line, only after version 1 is live**
-> Built PatchVerdict, an open source AI coding agent and evaluation system that tests agent-written code on real .NET projects using isolated containers and tamper-resistant scoring.
-
-List it under Projects with its real dates.
-
----
-
-## 15. After version 1
-
-1. Add bug fixing tasks, so it is not only about upgrades
-2. Add more repos and models
-3. **Second project: RL environment.** It needs tasks, a safe place to act and a reward. We will already have a first form of all three.
-
----
-
-## 16. Decisions
-
-| Decision | Status |
+| Risk | What we do |
 |---|---|
-| Focus on the agent and judge, not .NET | Decided |
-| Start free, pay only if needed | Decided |
-| Public repo | Decided |
-| Name: PatchVerdict | Waiting for you |
-| License: MIT | Waiting for you |
+| Plain search is already good enough | The check in section 3 |
+| Training does not help | Try better negatives, then report the honest result |
+| Little gain with strong models | Measure small and strong models separately |
+| Test data leaks into training | The rules in section 5 |
+| Free LLM limits are too low | Run an open model on Kaggle |
+| Not enough GPU time or disk | Use fewer repos and a smaller model |
+| Live demo does not fit a free host | Shrink the model, or pay for a short time |
+
+---
+
+## 13. Open decisions
+
+1. Final name, and whether to rename the repo.
+2. Free disk space and RAM on the development PC.
+3. License. MIT is suggested.
+4. Which free host to use (decided in stage 3).
